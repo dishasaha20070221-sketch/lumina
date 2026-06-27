@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina | AI Certificate Generator</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- GSAP for Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- html2canvas and jsPDF for Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                        display: ['Cinzel', 'serif'],
+                        tech: ['Space Grotesk', 'sans-serif'],
+                    },
+                    colors: {
+                        glass: {
+                            100: 'rgba(255, 255, 255, 0.1)',
+                            200: 'rgba(255, 255, 255, 0.2)',
+                            dark: 'rgba(17, 24, 39, 0.6)',
+                            border: 'rgba(255, 255, 255, 0.15)',
+                            borderDark: 'rgba(255, 255, 255, 0.05)'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Base & Background Animations */
+        body {
+            background-color: #f3f4f6;
+            color: #1f2937;
+            overflow-x: hidden;
+            transition: background-color 0.5s ease;
+        }
+        
+        html.dark body {
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+
+        .bg-shapes {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .shape {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.6;
+            animation: float 20s infinite alternate ease-in-out;
+        }
+
+        html.light .shape-1 { background: #60a5fa; width: 40vw; height: 40vw; top: -10%; left: -10%; }
+        html.light .shape-2 { background: #c084fc; width: 30vw; height: 30vw; bottom: 10%; right: -5%; animation-delay: -5s; }
+        html.light .shape-3 { background: #f472b6; width: 25vw; height: 25vw; top: 40%; left: 30%; animation-delay: -10s; }
+
+        html.dark .shape-1 { background: #1e3a8a; width: 40vw; height: 40vw; top: -10%; left: -10%; }
+        html.dark .shape-2 { background: #581c87; width: 30vw; height: 30vw; bottom: 10%; right: -5%; animation-delay: -5s; }
+        html.dark .shape-3 { background: #831843; width: 25vw; height: 25vw; top: 40%; left: 30%; animation-delay: -10s; }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(10%, 10%) scale(1.1); }
+        }
+
+        /* Glassmorphism Utilities */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
+        }
+        
+        html.dark .glass-panel {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            transition: all 0.2s;
+        }
+        
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.8);
+            border-color: #3b82f6;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+        }
+
+        html.dark .glass-input {
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+        
+        html.dark .glass-input:focus {
+            background: rgba(15, 23, 42, 0.8);
+            border-color: #60a5fa;
+        }
+
+        /* Certificate Preview Scaling */
+        .preview-wrapper {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* The actual certificate DOM node is kept at a fixed large size for high-res export, 
+           but scaled down visually using CSS transform to fit the screen */
+        #cert-node {
+            width: 1123px; /* A4 Landscape width at 96 DPI */
+            height: 794px; /* A4 Landscape height at 96 DPI */
+            transform-origin: top center;
+            flex-shrink: 0;
+            background-color: white;
+            position: relative;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        /* --- Templates CSS --- */
+        
+        /* 1. Modern Minimal */
+        .template-modern {
+            color: #1f2937;
+            border: 20px solid #f3f4f6;
+            background: linear-gradient(135deg, #ffffff 0%, #f9fafb 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px;
+        }
+        .template-modern .cert-border {
+            position: absolute; top: 30px; left: 30px; right: 30px; bottom: 30px;
+            border: 2px solid #e5e7eb;
+            pointer-events: none;
+        }
+        .template-modern .cert-title { font-family: 'Space Grotesk', sans-serif; font-size: 4rem; font-weight: 600; letter-spacing: 0.1em; color: #111827; margin-bottom: 10px; text-transform: uppercase;}
+        .template-modern .cert-subtitle { font-family: 'Inter', sans-serif; font-size: 1.2rem; color: #6b7280; margin-bottom: 40px; letter-spacing: 0.2em; text-transform: uppercase;}
+        .template-modern .cert-presented { font-family: 'Inter', sans-serif; font-size: 1.2rem; color: #4b5563; margin-bottom: 20px;}
+        .template-modern .cert-name { font-family: 'Playfair Display', serif; font-size: 4.5rem; font-weight: 700; color: #2563eb; margin-bottom: 30px; border-bottom: 2px solid #bfdbfe; padding-bottom: 10px; min-width: 50%; text-align: center;}
+        .template-modern .cert-reason { font-family: 'Inter', sans-serif; font-size: 1.1rem; color: #4b5563; max-width: 70%; text-align: center; line-height: 1.6; margin-bottom: 60px; min-height: 50px;}
+        .template-modern .cert-footer { display: flex; justify-content: space-between; width: 80%; margin-top: auto;}
+        .template-modern .signature-block { display: flex; flex-direction: column; align-items: center; width: 250px;}
+        .template-modern .signature-line { border-bottom: 1px solid #9ca3af; width: 100%; height: 40px; margin-bottom: 10px; font-family: 'Cedarville Cursive', cursive; font-size: 2rem; display: flex; align-items: flex-end; justify-content: center; color: #1f2937;}
+        .template-modern .signature-label { font-family: 'Inter', sans-serif; font-size: 0.9rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.1em;}
+        .template-modern .watermark { position: absolute; opacity: 0.03; font-size: 30rem; color: #000; transform: rotate(-30deg); top: 50%; left: 50%; margin-top: -20rem; margin-left: -15rem; z-index: 0; font-family: 'Space Grotesk', sans-serif; pointer-events: none;}
+        .template-modern * { z-index: 1; }
+
+        /* 2. Classic Gold */
+        .template-classic {
+            color: #27272a;
+            background: #fff;
+            border: 40px solid #1e3a8a;
+            position: relative;
+            padding: 50px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .template-classic::before {
+            content: ''; position: absolute; top: 10px; left: 10px; right: 10px; bottom: 10px;
+            border: 3px double #d4af37; pointer-events: none;
+        }
+        .template-classic .cert-title { font-family: 'Cinzel', serif; font-size: 5rem; font-weight: 700; color: #1e3a8a; margin-bottom: 5px; text-shadow: 1px 1px 0px rgba(0,0,0,0.1); }
+        .template-classic .cert-subtitle { font-family: 'Playfair Display', serif; font-size: 1.5rem; font-style: italic; color: #d4af37; margin-bottom: 40px; }
+        .template-classic .cert-presented { font-family: 'Cinzel', serif; font-size: 1.2rem; color: #52525b; margin-bottom: 15px; }
+        .template-classic .cert-name { font-family: 'Playfair Display', serif; font-size: 4rem; font-weight: 700; color: #000; margin-bottom: 30px; font-style: italic;}
+        .template-classic .cert-reason { font-family: 'Playfair Display', serif; font-size: 1.2rem; color: #3f3f46; max-width: 75%; text-align: center; line-height: 1.8; margin-bottom: 60px; font-style: italic;}
+        .template-classic .cert-footer { display: flex; justify-content: space-around; width: 90%; margin-top: auto;}
+        .template-classic .signature-block { display: flex; flex-direction: column; align-items: center; width: 250px;}
+        .template-classic .signature-line { border-bottom: 2px solid #1e3a8a; width: 100%; height: 40px; margin-bottom: 10px;}
+        .template-classic .signature-label { font-family: 'Cinzel', serif; font-size: 0.9rem; color: #1e3a8a; font-weight: 700;}
+        
+        /* 3. Dark Tech */
+        .template-tech {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            border: 4px solid #3b82f6;
+            padding: 60px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-image: radial-gradient(#1e293b 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .template-tech .cert-border { position: absolute; top: 15px; left: 15px; right: 15px; bottom: 15px; border: 1px solid rgba(59, 130, 246, 0.3); pointer-events: none;}
+        .template-tech .cert-title { font-family: 'Space Grotesk', sans-serif; font-size: 3.5rem; font-weight: 700; color: #60a5fa; margin-bottom: 10px; letter-spacing: 0.05em; text-transform: uppercase; text-shadow: 0 0 20px rgba(96, 165, 250, 0.5);}
+        .template-tech .cert-subtitle { font-family: 'Inter', sans-serif; font-size: 1rem; color: #94a3b8; margin-bottom: 40px; text-transform: uppercase; letter-spacing: 0.3em;}
+        .template-tech .cert-presented { font-family: 'Space Grotesk', sans-serif; font-size: 1rem; color: #cbd5e1; margin-bottom: 20px;}
+        .template-tech .cert-name { font-family: 'Space Grotesk', sans-serif; font-size: 4rem; font-weight: 700; color: #f8fafc; margin-bottom: 30px; letter-spacing: -0.02em;}
+        .template-tech .cert-reason { font-family: 'Inter', sans-serif; font-size: 1rem; color: #94a3b8; max-width: 60%; text-align: center; line-height: 1.6; margin-bottom: 60px;}
+        .template-tech .cert-footer { display: flex; justify-content: space-between; width: 80%; margin-top: auto;}
+        .template-tech .signature-block { display: flex; flex-direction: column; align-items: center; width: 250px;}
+        .template-tech .signature-line { border-bottom: 1px dashed #475569; width: 100%; height: 40px; margin-bottom: 10px;}
+        .template-tech .signature-label { font-family: 'Space Grotesk', sans-serif; font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.1em;}
+
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.5); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(107, 114, 128, 0.8); }
+
+        /* Loader */
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 3px solid #fff;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Toast */
+        #toast {
+            position: fixed; bottom: 20px; right: 20px;
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 50;
+        }
+        #toast.show { transform: translateY(0); opacity: 1; }
+
+        /* Print Styles */
+        @media print {
+            body * { visibility: hidden; }
+            .bg-shapes { display: none; }
+            #preview-container, #preview-container * { visibility: visible; }
+            #preview-container { 
+                position: absolute; left: 0; top: 0; 
+                width: 100%; padding: 0; margin: 0;
+                box-shadow: none; border: none; background: transparent;
+            }
+            #cert-node {
+                transform: scale(1) !important;
+                width: 100% !important; /* Let browser handle page fit */
+                height: 100% !important;
+                page-break-inside: avoid;
+            }
+            /* Hide template borders if they mess up printing edges, usually fine */
+            @page { size: A4 landscape; margin: 0; }
+        }
+
+        /* Template Selector Styles */
+        .template-btn {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .template-btn.active {
+            border-color: #3b82f6;
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col font-sans">
+
+    <!-- Background Animation -->
+    <div class="bg-shapes">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        <div class="shape shape-3"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="w-full p-4 md:p-6 flex justify-between items-center z-10 relative">
+        <div class="flex items-center gap-2 text-2xl font-bold tracking-tighter text-gray-800 dark:text-white gs-reveal">
+            <i class="ph-fill ph-certificate text-blue-500 text-3xl"></i>
+            Lumina
+        </div>
+        <button id="theme-toggle" class="p-2 rounded-full glass-panel text-gray-700 dark:text-gray-200 hover:bg-white/50 dark:hover:bg-black/20 transition gs-reveal">
+            <i class="ph ph-moon text-xl" id="theme-icon"></i>
+        </button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 py-4 md:py-8 flex flex-col lg:flex-row gap-8 z-10 relative">
+        
+        <!-- Left Panel: Controls -->
+        <aside class="w-full lg:w-1/3 flex flex-col gap-6 gs-reveal">
+            
+            <!-- Glass Panel for Form -->
+            <div class="glass-panel rounded-2xl p-6 md:p-8 flex flex-col gap-6">
+                
+                <div>
+                    <h2 class="text-xl font-bold mb-1 dark:text-white">Certificate Details</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Fill in the details or let AI write the description.</p>
+                </div>
+
+                <!-- Template Selection -->
+                <div class="space-y-2">
+                    <label class="text-sm font-semibold text-gray-700 dark:text-gray-300">Style Template</label>
+                    <div class="grid grid-cols-3 gap-3">
+                        <button class="template-btn active rounded-lg p-2 bg-gray-100 dark:bg-gray-800 flex flex-col items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700" data-template="modern">
+                            <div class="w-full h-12 bg-white rounded border border-gray-200 flex items-center justify-center text-[8px] text-gray-400">Modern</div>
+                            <span class="text-xs font-medium dark:text-gray-300">Modern</span>
+                        </button>
+                        <button class="template-btn rounded-lg p-2 bg-gray-100 dark:bg-gray-800 flex flex-col items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700" data-template="classic">
+                            <div class="w-full h-12 bg-white rounded border border-yellow-600 flex items-center justify-center text-[8px] text-yellow-700">Classic</div>
+                            <span class="text-xs font-medium dark:text-gray-300">Classic</span>
+                        </button>
+                        <button class="template-btn rounded-lg p-2 bg-gray-100 dark:bg-gray-800 flex flex-col items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700" data-template="tech">
+                            <div class="w-full h-12 bg-slate-900 rounded border border-blue-500 flex items-center justify-center text-[8px] text-blue-400">Tech</div>
+                            <span class="text-xs font-medium dark:text-gray-300">Tech</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Form Inputs -->
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Recipient Name</label>
+                        <input type="text" id="input-name" class="glass-input w-full rounded-lg px-4 py-2.5" placeholder="e.g., Jane Doe" value="Jane Doe">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Award / Course Title</label>
+                        <input type="text" id="input-title" class="glass-input w-full rounded-lg px-4 py-2.5" placeholder="e.g., Advanced Machine Learning" value="Advanced Machine Learning">
+                    </div>
+
+                    <!-- AI Generation Section -->
+                    <div class="p-4 rounded-xl bg-blue-50/50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="block text-sm font-medium text-blue-800 dark:text-blue-300">Description</label>
+                            <button id="btn-generate-ai" class="flex items-center gap-1 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-full transition-colors">
+                                <i class="ph-fill ph-magic-wand"></i> AI Write
+                                <div class="spinner ml-1" id="ai-spinner"></div>
+                            </button>
+                        </div>
+                        <textarea id="input-reason" rows="3" class="glass-input w-full rounded-lg px-4 py-2.5 text-sm resize-none" placeholder="Describe the achievement...">for outstanding performance and successful completion of the comprehensive curriculum.</textarea>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date</label>
+                            <input type="date" id="input-date" class="glass-input w-full rounded-lg px-4 py-2.5">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Signature</label>
+                            <input type="text" id="input-signature" class="glass-input w-full rounded-lg px-4 py-2.5" placeholder="John Smith" value="John Smith">
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Export Actions -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col gap-3">
+                <button id="btn-download-png" class="w-full flex items-center justify-center gap-2 bg-gray-900 hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 font-semibold py-3 px-4 rounded-xl transition-transform active:scale-95">
+                    <i class="ph ph-image text-lg"></i> Download PNG
+                </button>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btn-download-pdf" class="flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 text-white font-medium py-2.5 px-4 rounded-xl transition-colors">
+                        <i class="ph ph-file-pdf text-lg"></i> PDF
+                    </button>
+                    <button id="btn-print" class="flex items-center justify-center gap-2 bg-blue-500 hover:bg-blue-600 text-white font-medium py-2.5 px-4 rounded-xl transition-colors">
+                        <i class="ph ph-printer text-lg"></i> Print
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- Right Panel: Preview Area -->
+        <section class="w-full lg:w-2/3 flex flex-col gs-reveal">
+            <div class="glass-panel rounded-2xl p-4 md:p-8 flex-grow flex items-center justify-center overflow-hidden" id="preview-container">
+                
+                <!-- The Scalable Wrapper -->
+                <div class="preview-wrapper" id="preview-wrapper">
+                    
+                    <!-- The Actual Certificate Node (Fixed Size for high quality) -->
+                    <div id="cert-node" class="template-modern shadow-2xl">
+                        <!-- Template specific wrappers injected here via CSS borders -->
+                        <div class="cert-border"></div>
+                        <div class="watermark">CERTIFIED</div>
+                        
+                        <h1 class="cert-title">Certificate</h1>
+                        <h2 class="cert-subtitle">of Achievement</h2>
+                        
+                        <p class="cert-presented">This is proudly presented to</p>
+                        
+                        <h3 class="cert-name" id="display-name">Jane Doe</h3>
+                        
+                        <p class="cert-reason" id="display-reason">for outstanding performance and successful completion of the comprehensive curriculum in <span class="font-semibold" id="display-title-inline">Advanced Machine Learning</span>.</p>
+                        
+                        <div class="cert-footer">
+                            <div class="signature-block">
+                                <div class="signature-line" id="display-date-line"></div>
+                                <span class="signature-label">Date</span>
+                            </div>
+                            <div class="signature-block">
+                                <div class="signature-line" id="display-signature-line"></div>
+                                <span class="signature-label" id="display-signature-label">John Smith</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <p class="text-center text-sm text-gray-500 mt-4 dark:text-gray-400">Live Preview. Actual download will be high resolution.</p>
+        </section>
+    </main>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="glass-panel px-6 py-4 rounded-xl shadow-lg flex items-center gap-3 text-gray-800 dark:text-white border-l-4 border-l-blue-500">
+        <i class="ph-fill ph-check-circle text-blue-500 text-xl" id="toast-icon"></i>
+        <span id="toast-message" class="font-medium">Action successful!</span>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        const apiKey = ""; // Keep empty as per instructions, injected at runtime
+        
+        // DOM Elements
+        const inputs = {
+            name: document.getElementById('input-name'),
+            title: document.getElementById('input-title'),
+            reason: document.getElementById('input-reason'),
+            date: document.getElementById('input-date'),
+            signature: document.getElementById('input-signature')
+        };
+        
+        const displays = {
+            name: document.getElementById('display-name'),
+            titleInline: document.getElementById('display-title-inline'),
+            reason: document.getElementById('display-reason'),
+            dateLine: document.getElementById('display-date-line'),
+            sigLine: document.getElementById('display-signature-line'),
+            sigLabel: document.getElementById('display-signature-label')
+        };
+
+        const certNode = document.getElementById('cert-node');
+        const previewWrapper = document.getElementById('preview-wrapper');
+        const templateBtns = document.querySelectorAll('.template-btn');
+        const themeToggle = document.getElementById('theme-toggle');
+        const htmlElement = document.documentElement;
+        
+        // Initial setup
+        const today = new Date().toISOString().split('T')[0];
+        inputs.date.value = today;
+        updatePreview();
+        handleResize(); // Initial scale fit
+        initGSAP();
+
+        // --- Event Listeners ---
+
+        // Live updating
+        Object.values(inputs).forEach(input => {
+            input.addEventListener('input', updatePreview);
+        });
+
+        // Template switching
+        templateBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                // Update buttons UI
+                templateBtns.forEach(b => b.classList.remove('active'));
+                const target = e.currentTarget;
+                target.classList.add('active');
+                
+                // Update certificate class
+                const theme = target.dataset.template;
+                certNode.className = `template-${theme} shadow-2xl`;
+                
+                // Animate template change
+                gsap.fromTo(certNode, { opacity: 0, scale: 0.95 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out", clearProps: "transform" });
+                // Re-apply scale after animation clears it
+                setTimeout(handleResize, 450); 
+            });
+        });
+
+        // Window resize for preview scaling
+        window.addEventListener('resize', handleResize);
+
+        // Dark/Light Theme Toggle
+        themeToggle.addEventListener('click', () => {
+            htmlElement.classList.toggle('dark');
+            const isDark = htmlElement.classList.contains('dark');
+            document.getElementById('theme-icon').className = isDark ? 'ph-fill ph-sun text-xl text-yellow-400' : 'ph ph-moon text-xl';
+            // Optional: Save to localStorage
+        });
+
+        // Actions
+        document.getElementById('btn-generate-ai').addEventListener('click', generateDescriptionWithAI);
+        document.getElementById('btn-download-png').addEventListener('click', () => exportCertificate('png'));
+        document.getElementById('btn-download-pdf').addEventListener('click', () => exportCertificate('pdf'));
+        document.getElementById('btn-print').addEventListener('click', () => window.print());
+
+        // --- Core Functions ---
+
+        function updatePreview() {
+            displays.name.textContent = inputs.name.value || '[Recipient Name]';
+            
+            // Reconstruct the reason paragraph incorporating the title dynamically if needed, 
+            // or just use the raw reason. Let's keep it simple: Reason text + title inline if present.
+            const titleText = inputs.title.value;
+            const reasonText = inputs.reason.value;
+            
+            if (titleText && !reasonText.includes(titleText)) {
+                displays.reason.innerHTML = `${reasonText} <br><span class="font-semibold text-lg mt-2 inline-block">${titleText}</span>`;
+            } else {
+                displays.reason.textContent = reasonText || '[Description]';
+            }
+
+            // Format date nicely
+            if(inputs.date.value) {
+                const dateObj = new Date(inputs.date.value);
+                displays.dateLine.textContent = dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+            } else {
+                displays.dateLine.textContent = '';
+            }
+            
+            displays.sigLabel.textContent = inputs.signature.value || '[Signatory]';
+            
+            // For modern template, maybe put cursive name on the line
+            if(certNode.classList.contains('template-modern')) {
+                 displays.sigLine.textContent = inputs.signature.value;
+            } else {
+                 displays.sigLine.textContent = '';
+            }
+        }
+
+        // Scale the fixed-size DOM node to fit visually in the container
+        function handleResize() {
+            const containerWidth = previewWrapper.clientWidth;
+            const certWidth = 1123; // Fixed A4 width
+            const padding = 40; // visual padding
+            
+            const scale = Math.min((containerWidth - padding) / certWidth, 1); // Don't scale up past 1
+            
+            // Apply scale via transform
+            certNode.style.transform = `scale(${scale})`;
+            
+            // Adjust wrapper height to prevent overflow/extra space
+            const certHeight = 794;
+            previewWrapper.style.height = `${certHeight * scale}px`;
+        }
+
+        function initGSAP() {
+            gsap.from(".gs-reveal", {
+                y: 30,
+                opacity: 0,
+                duration: 0.8,
+                stagger: 0.15,
+                ease: "power3.out",
+                delay: 0.2
+            });
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            const icon = document.getElementById('toast-icon');
+            
+            if(type === 'error') {
+                toast.classList.replace('border-l-blue-500', 'border-l-red-500');
+                icon.className = 'ph-fill ph-warning-circle text-red-500 text-xl';
+            } else {
+                toast.classList.replace('border-l-red-500', 'border-l-blue-500');
+                icon.className = 'ph-fill ph-check-circle text-blue-500 text-xl';
+            }
+
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // --- AI Integration ---
+        async function generateDescriptionWithAI() {
+            const topic = inputs.title.value.trim();
+            if (!topic) {
+                showToast("Please enter an Award/Course Title first.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('btn-generate-ai');
+            const spinner = document.getElementById('ai-spinner');
+            const originalText = btn.innerHTML;
+            
+            btn.innerHTML = `<div class="spinner !block border-t-blue-200"></div> Generating...`;
+            btn.disabled = true;
+
+            const prompt = `Write a short, formal, and professional 1-2 sentence description for a certificate awarded for "${topic}". It should follow wording typical of a certificate (e.g. "for outstanding performance in..."). Do not include the name of the person or the title of the award itself in the sentences, just the descriptive reason. Return ONLY the text, no quotes, no introductory phrases like "Here is the text".`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: "You are a professional copywriter specialized in formal certificates and awards." }] }
+            };
+
+            let delay = 1000;
+            let success = false;
+
+            // Exponential Backoff implementation
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    
+                    const data = await response.json();
+                    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    
+                    if(generatedText) {
+                        inputs.reason.value = generatedText.trim();
+                        updatePreview();
+                        showToast("AI Description Generated!");
+                        success = true;
+                        break; // Exit retry loop
+                    } else {
+                        throw new Error("Invalid response format");
+                    }
+                } catch (e) {
+                    console.error(`AI Fetch attempt ${i+1} failed:`, e);
+                    if (i === 4) {
+                        showToast("Failed to generate AI content after multiple attempts.", "error");
+                    } else {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                    }
+                }
+            }
+
+            // Restore button
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+
+        // --- Export logic ---
+        async function exportCertificate(format) {
+            const node = document.getElementById('cert-node');
+            
+            // Pre-export cleanup: Temporarily remove scale transform for high-res render
+            const currentTransform = node.style.transform;
+            node.style.transform = 'scale(1)'; 
+            
+            showToast("Preparing export...", "info");
+
+            try {
+                // Use html2canvas
+                const canvas = await html2canvas(node, {
+                    scale: 2, // High resolution
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: null // transparent or let node handle it
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const fileName = `Certificate_${inputs.name.value.replace(/\s+/g, '_') || 'Lumina'}`;
+
+                if (format === 'png') {
+                    const link = document.createElement('a');
+                    link.download = `${fileName}.png`;
+                    link.href = imgData;
+                    link.click();
+                    showToast("PNG Downloaded!");
+                } 
+                else if (format === 'pdf') {
+                    // A4 landscape dimensions in mm
+                    const pdf = new jspdf.jsPDF({
+                        orientation: 'landscape',
+                        unit: 'mm',
+                        format: 'a4'
+                    });
+                    
+                    const pdfWidth = pdf.internal.pageSize.getWidth();
+                    const pdfHeight = pdf.internal.pageSize.getHeight();
+                    
+                    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                    pdf.save(`${fileName}.pdf`);
+                    showToast("PDF Downloaded!");
+                }
+            } catch (error) {
+                console.error("Export failed:", error);
+                showToast("Failed to export. Please try again.", "error");
+            } finally {
+                // Restore original scale transform
+                node.style.transform = currentTransform;
+            }
+        }
+    </script>
+</body>
+</html>
